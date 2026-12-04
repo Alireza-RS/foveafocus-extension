@@ -30,6 +30,8 @@ export type FromViewer =
   | { type: 'viewer:failed' }
   /** The browser's own viewer was asked for */
   | { type: 'viewer:leave' }
+  /** The keys have left the frame. Asks whether they were taken from it, and not sent elsewhere by the user. */
+  | { type: 'viewer:blurred' }
   /**
    * What is to be read, in answer to a reading that was asked for or to a place that was
    * picked: the text and the index of the word it starts at, or nothing. `said` is a word
@@ -97,4 +99,6 @@ export type ToViewer =
   /** A reading is asked for. The viewer knows what is selected in it and where its menu was opened. */
   | { foveafocus: 'read'; how: How }
   /** A place to read from is to be picked in the pages */
-  | { foveafocus: 'pick' };
+  | { foveafocus: 'pick' }
+  /** The viewer's own search is asked for with keys that reached the page around it */
+  | { foveafocus: 'find' };

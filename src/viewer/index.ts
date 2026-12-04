@@ -64,6 +64,7 @@ function iconButton(parent: Node, label: string, icon: IconNode, does: () => voi
 interface Asked {
   read(how: How): void;
   pick(): void;
+  find(): void;
 }
 
 /** Sets the viewer up and has the PDF shown; null where no script of a page has laid this frame over a PDF */
@@ -329,6 +330,12 @@ async function show(): Promise<Asked | null> {
   function showFound(found: { current: number; total: number }, none = false): void {
     findCount.textContent = !findField.value ? '' : none || !found.total ? 'Not found' : `${found.current} of ${found.total}`;
   }
+  /** Starts a search: in a narrow window its row is shown, and the field takes the keys with what it holds selected */
+  function startFinding(): void {
+    document.body.classList.add('is-finding');
+    findField.focus();
+    findField.select();
+  }
   /** Ends a search: the field is emptied, and in a narrow window its row is put away */
   function stopFinding(): void {
     findField.value = '';
@@ -339,6 +346,11 @@ async function show(): Promise<Asked | null> {
   findField.addEventListener('input', () => find('', false));
   findField.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') find('again', event.shiftKey);
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      // The arrows go through what is found, and do not send the caret to an end of the field
+      event.preventDefault();
+      find('again', event.key === 'ArrowUp');
+    }
   });
 
   // ---- a place picked in the pages ---------------------------------------------------------
@@ -434,9 +446,7 @@ async function show(): Promise<Asked | null> {
       container.focus();
     } else if (command && event.key.toLowerCase() === 'f') {
       event.preventDefault();
-      document.body.classList.add('is-finding');
-      findField.focus();
-      findField.select();
+      startFinding();
     } else if (command && (event.key === '+' || event.key === '=')) {
       event.preventDefault();
       viewer?.increaseScale();
@@ -449,7 +459,7 @@ async function show(): Promise<Asked | null> {
     }
   });
 
-  return { read: (how) => void answer(how), pick };
+  return { read: (how) => void answer(how), pick, find: startFinding };
 }
 
 // What the page asks for is heard from the start, and done once the viewer is set up
@@ -459,4 +469,13 @@ window.addEventListener('message', (event) => {
   if (event.source !== window.parent || !told) return;
   if (told.foveafocus === 'read') void setUp.then((asked) => asked?.read(told.how));
   else if (told.foveafocus === 'pick') void setUp.then((asked) => asked?.pick());
+  else if (told.foveafocus === 'find') void setUp.then((asked) => asked?.find());
+});
+// The browser hands the keys to its own viewer beneath this frame when that has loaded the PDF. Keys that were taken so, and not sent elsewhere by the user, are taken back.
+window.addEventListener('blur', () => {
+  // A frame that the extension, loaded anew, has cut off asks nothing, and one that is cut off while it asks is answered nothing
+  if (!chrome.runtime?.id) return;
+  say<boolean>({ type: 'viewer:blurred' }).then((taken) => {
+    if (taken) window.focus();
+  }, () => undefined);
 });

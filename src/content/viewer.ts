@@ -2,7 +2,8 @@
  * The extension's own viewer of a PDF, over the browser's. It is a page of the extension,
  * shown in a frame that covers the window, under the bar and under the reader's frame. The
  * browser's viewer stays where it is beneath it, and is in sight again when the frame is
- * taken away.
+ * taken away. The browser hands it the keys once it has loaded the PDF, and the frame takes
+ * them back.
  */
 
 import type { Pdf, ToViewer } from '../shared/messages';
@@ -79,6 +80,14 @@ export class Viewer {
   /** Gives the frame the keys, as where a place is to be picked in it */
   focus(): void {
     this.frame?.focus();
+  }
+
+  /** Whether nothing else of the page is in focus, of the bar's or of another's: keys that are not with the frame then were taken from it, and not sent elsewhere */
+  get keepsKeys(): boolean {
+    if (!this.frame) return false;
+    const root = this.frame.getRootNode() as ShadowRoot;
+    const [ours, inPage] = [root.activeElement, document.activeElement];
+    return (!ours || ours === this.frame) && (!inPage || inPage === document.body || inPage === root.host);
   }
 
   /** Under the reader the viewer takes no keys and no clicks; it takes the keys again when the reader is closed */

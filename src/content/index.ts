@@ -112,6 +112,14 @@ export function start(host: OwnPage = {}): { say(text: string): void } {
     viewer?.focus();
     viewer?.tell({ foveafocus: 'pick' });
   };
+  // Ctrl+F that reaches the page around the viewer, as after a button of the bar was pressed, opens the viewer's own search and not the browser's.
+  // A script that is cut off from the extension leaves the keys alone: the viewer it laid over the page is gone or dead.
+  document.addEventListener('keydown', (event) => {
+    if (!chrome.runtime?.id || !viewer?.isOn || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return;
+    event.preventDefault();
+    viewer.focus();
+    viewer.tell({ foveafocus: 'find' });
+  }, true);
 
   /** Whether the bar is on show: as the button of the extension has it in this tab, else as the settings have it for the site */
   const shown = (): boolean => inTab ?? (!!prefs && prefs.bar && !prefs.hiddenOn.includes(site));
@@ -242,11 +250,9 @@ export function start(host: OwnPage = {}): { say(text: string): void } {
     // A frame of the viewer that this script has not laid over its page is told nothing, and nothing it says is taken up
     else if (!pdf || !viewer?.isOn) return;
     else if (message.type === 'viewer:what') respond(viewer.whatToShow());
-    else if (message.type === 'viewer:shown') {
-      launcher.showsPdf(true, message.edge, message.top);
-      // The browser gives the keys to its own viewer when that has loaded the PDF, which can be after this one was laid over it
-      if (!overlay.isOpen) viewer.focus();
-    }
+    else if (message.type === 'viewer:shown') launcher.showsPdf(true, message.edge, message.top);
+    // The browser gives the keys to its own viewer when that has loaded the PDF, which can be after this one was laid over it
+    else if (message.type === 'viewer:blurred') respond(viewer.keepsKeys);
     else if (message.type === 'viewer:leave') {
       if (alone) host.leave?.();
       else showPdfIn(false);
