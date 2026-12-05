@@ -48,6 +48,10 @@ export interface PdfPageLike {
     items: unknown[];
     styles?: Record<string, { fontFamily?: string } | undefined>;
   }>;
+  /** What draws the page. Its fonts are handed over with it, and it holds the glyphs that the text leaves out. */
+  getOperatorList?(): Promise<unknown>;
+  /** What the document has handed over so far: the fonts among it, under the names that the runs of text give them. */
+  commonObjs?: { has(id: string): boolean; get(id: string, whenThere: (data: unknown) => void): unknown };
 }
 
 /** One PDF.js run inside a line: the unit the PDF viewer's text layer is built from. */

@@ -29,7 +29,7 @@ interface PdfViewInternals {
 }
 
 interface PdfJsLib {
-  getDocument(source: { data: ArrayBuffer }): { promise: Promise<PdfDocumentLike>; destroy(): Promise<void> };
+  getDocument(source: { data: ArrayBuffer; fontExtraProperties: boolean }): { promise: Promise<PdfDocumentLike>; destroy(): Promise<void> };
 }
 
 /** How long a PDF leaf still counts as the active one after focus has left it for the command palette. */
@@ -150,17 +150,21 @@ export class PdfViewIntegration {
   }
 
   private async parse(file: TFile, filters: PdfFilterOptions): Promise<PdfNarrative> {
-    // Reading through the viewer's own document costs no second load of the file, and it is
-    // what makes a selection line up exactly: the text layer is built from the same runs.
-    const open = this.openDocument(file);
-    if (open) return parsePdf(open, filters);
-
-    const pdfjs = (await loadPdfJs()) as PdfJsLib;
-    const task = pdfjs.getDocument({ data: await this.app.vault.readBinary(file) });
+    let task: Promise<ReturnType<PdfJsLib['getDocument']>> | undefined;
+    // The plugin's own document of the file, opened once, when it is first asked for. Its
+    // fonts say what they call their glyphs, which those of the viewer's document do not.
+    const own = (): Promise<PdfDocumentLike> => {
+      task ??= loadPdfJs().then(async (pdfjs) => (pdfjs as PdfJsLib).getDocument({ data: await this.app.vault.readBinary(file), fontExtraProperties: true }));
+      return task.then((opened) => opened.promise);
+    };
     try {
-      return await parsePdf(await task.promise, filters);
+      // Reading through the viewer's own document costs no second load of the file, and it is
+      // what makes a selection line up exactly: the text layer is built from the same runs.
+      // The plugin's own is opened beside it only for a glyph that comes without a character.
+      const open = this.openDocument(file);
+      return open ? await parsePdf(open, filters, own) : await parsePdf(await own(), filters);
     } finally {
-      void task.destroy();
+      void task?.then((opened) => opened.destroy()).catch(() => undefined);
     }
   }
 

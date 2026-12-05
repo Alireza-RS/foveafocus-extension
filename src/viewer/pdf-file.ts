@@ -63,6 +63,8 @@ export function openPdf(pdfjs: typeof PdfJs, data: ArrayBuffer): PdfJs.PDFDocume
   return pdfjs.getDocument({
     data,
     isEvalSupported: false,
+    // What the fonts call their glyphs comes with them: the reading text asks for it where a glyph has no character
+    fontExtraProperties: true,
     cMapUrl: file('pdfjs/cmaps/'),
     cMapPacked: true,
     standardFontDataUrl: file('pdfjs/standard_fonts/'),

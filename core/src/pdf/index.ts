@@ -109,8 +109,13 @@ export function withBlock(narrative: PdfNarrative, index: number): PdfNarrative 
   return { ...narrative, text, units, blocks };
 }
 
-export async function parsePdf(doc: PdfDocumentLike, options: PdfFilterOptions, maxPages = 400): Promise<PdfNarrative> {
+/**
+ * `named` opens a document of the same file whose fonts say what they call their glyphs
+ * (`fontExtraProperties`), for a `doc` that was not opened so. It is asked only where a
+ * glyph comes without a character, and by several pages at once: it opens the file once.
+ */
+export async function parsePdf(doc: PdfDocumentLike, options: PdfFilterOptions, named?: () => Promise<PdfDocumentLike>, maxPages = 400): Promise<PdfNarrative> {
   const started = now();
-  const pages = await extractRawPages(doc, maxPages);
+  const pages = await extractRawPages(doc, maxPages, named);
   return analysePages(pages, options, now() - started);
 }
