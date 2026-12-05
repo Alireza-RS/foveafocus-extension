@@ -17,6 +17,7 @@
  */
 export const PI_GLYPHS = new Map<string, string>();
 
+// unicode-table: the signs of the Mathematical Pi fonts
 /** Each sign with its names, the names without their leading H. */
 const SIGNS: Array<[string, string]> = [
   ['(', '20849 20871 20873 20896 20898 20920'],

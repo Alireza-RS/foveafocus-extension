@@ -270,6 +270,8 @@ const LINK_LINE = /^\s*(?:[A-Za-z][\w ]{0,24}:\s*)?(?:(?:!?\[\[[^\]]+\]\]|\[[^\]
 const LIST_MARKER = /^\s*(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX/>-]\]\s+)?/;
 const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/;
 const FOOTNOTE_DEFINITION = /^\[\^[^\]]+\]:/;
+/** The target of a link written by reference ("[guide]: https://example.com "Title""), which is not shown */
+const LINK_DEFINITION = /^\s{0,3}\[[^\]]+\]:\s*(?:<[^>]*>|\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
 const BLOCK_ID_ONLY = /^\s*\^[\w-]+\s*$/;
 const TRAILING_BLOCK_ID = /\s+\^[\w-]+\s*$/;
 
@@ -370,7 +372,7 @@ export function parseMarkdown(source: string, options: MarkdownFilterOptions): P
     }
     if (skipLevel) continue;
 
-    if (!line.trim() || RULE.test(line) || FOOTNOTE_DEFINITION.test(line) || BLOCK_ID_ONLY.test(line)) continue;
+    if (!line.trim() || RULE.test(line) || FOOTNOTE_DEFINITION.test(line) || LINK_DEFINITION.test(line) || BLOCK_ID_ONLY.test(line)) continue;
 
     if (/^\s*\|/.test(line)) {
       if (options.skipTables || TABLE_SEPARATOR.test(line)) continue;

@@ -5,8 +5,6 @@
  * - Display words with center character highlighting
  * - Handle heading display with dynamic font sizes
  * - Handle callout display with icons
- * - Show visual separators before headings
- * - Escape HTML to prevent XSS
  * - Fit the focus band to the font, and every word into the band
  */
 
@@ -34,7 +32,6 @@ const SMALLEST_WHOLE = 0.5;
 interface Look {
   multiplier: number;
   weight: string;
-  showSeparator: boolean;
   calloutType?: string;
 }
 
@@ -120,7 +117,7 @@ export class WordDisplay {
   private lead = 0.48;
 
   /** The word on show, kept so that it can be drawn again when the font or its size changes */
-  private shown: { word: string; headingLevel: number; showSeparator: boolean; calloutType?: string; opensTitle: boolean } | null = null;
+  private shown: { word: string; headingLevel: number; calloutType?: string; opensTitle: boolean } | null = null;
 
   /** The timers of the parts still to come of a word that is being shown in parts */
   private partsToCome: number[] = [];
@@ -134,7 +131,6 @@ export class WordDisplay {
 
     // Build a permanent overlay + a content host so focus bars never get removed
     this.wordEl.empty();
-    this.wordEl.style.position = 'relative';
     this.wordEl.setAttribute('data-running', 'false'); // prevents focus-bar flash on first paint
     this.baseFontSizePx = baseFontSizePx;
     this.textSize = baseFontSizePx;
@@ -198,7 +194,7 @@ export class WordDisplay {
 
   private redraw(): void {
     this.fitBand();
-    if (this.shown) this.displayWord(this.shown.word, this.shown.headingLevel, this.shown.showSeparator, this.shown.calloutType, this.shown.opensTitle);
+    if (this.shown) this.displayWord(this.shown.word, this.shown.headingLevel, this.shown.calloutType, this.shown.opensTitle);
   }
 
   /** Shows whole a word of which a part is on show: for a reading that stops on the word */
@@ -352,18 +348,17 @@ export class WordDisplay {
 
   /**
    * Displays a word with optional heading level or callout type
-   * Handles font size adjustment, icons, and separators
+   * Handles font size adjustment and icons
    *
    * @param word - The word to display
    * @param headingLevel - Heading level (1-6) or 0 for normal text/callouts
-   * @param showSeparator - Whether to show separator line before heading/callout
    * @param calloutType - Callout type (note, abstract, info, etc.) if this is a callout
    * @param opensTitle - Whether the word is the first of its title: a callout's icon stands before that word alone
    * @param turn - The turn of the word while the reading runs: a word too long for the area can then be shown in parts
    */
-  displayWord(word: string, headingLevel: number, showSeparator: boolean = false, calloutType?: string, opensTitle: boolean = true, turn?: Turn): void {
+  displayWord(word: string, headingLevel: number, calloutType?: string, opensTitle: boolean = true, turn?: Turn): void {
     this.dropParts();
-    this.shown = { word, headingLevel, showSeparator, calloutType, opensTitle };
+    this.shown = { word, headingLevel, calloutType, opensTitle };
     this.fitBand();
 
     // Calculate font size based on heading level or callout
@@ -409,12 +404,7 @@ export class WordDisplay {
     this.wordEl.style.setProperty('--foveafocus-focus-left', `${this.rightToLeft ? 100 - focus : focus}%`);
     this.wordEl.setAttribute('data-running', 'true');
 
-    // Remove any welcome or ready message
-    this.wordEl
-      .querySelectorAll('.foveafocus-welcome-message, .foveafocus-ready-message')
-      .forEach(el => el.remove());
-
-    const drawn = this.draw(cleaned, { multiplier: fontSizeMultiplier, weight: fontWeight, showSeparator, calloutType: opensTitle ? calloutType : undefined });
+    const drawn = this.draw(cleaned, { multiplier: fontSizeMultiplier, weight: fontWeight, calloutType: opensTitle ? calloutType : undefined });
 
     // Defer measurement until layout is available. The frames are those of the window the word
     // stands in, which is not the main window where the settings are open in a window of their own.
@@ -435,11 +425,6 @@ export class WordDisplay {
     // Clear and rebuild using DOM API (not innerHTML)
     this.contentEl.empty();
 
-    // Add separator if needed
-    if (look.showSeparator) {
-      this.contentEl.createDiv({ cls: 'foveafocus-heading-separator' });
-    }
-
     // Create word container
     const wordContainer = this.contentEl.createDiv({ cls: 'foveafocus-word-with-heading' });
     wordContainer.style.fontWeight = look.weight;
@@ -455,7 +440,7 @@ export class WordDisplay {
       ? this.buildChunkSpans(line, text)
       : this.buildWordSpans(line, text);
 
-    const focusWordEl = line.querySelector('.foveafocus-focus-word') as HTMLElement | null;
+    const focusWordEl = line.querySelector<HTMLElement>('.foveafocus-focus-word');
 
     const size = this.sizeThatFits(text, orpEl?.textContent ?? '', this.sizeFor(look.multiplier));
     wordContainer.style.fontSize = `${size}px`;
@@ -509,9 +494,8 @@ export class WordDisplay {
    * The word is parted at its hyphens, dashes and slashes, into as few parts as fit the
    * area at the size of the text; each part but the last ends in the sign it was parted at,
    * which says that the word goes on. A part that is one piece too long for the area is
-   * made smaller as any long word is. What stands before the word, the icon of a callout
-   * or a separator, stands before its first part, and the words shown after it come with
-   * its last.
+   * made smaller as any long word is. What stands before the word, the icon of a callout,
+   * stands before its first part, and the words shown after it come with its last.
    *
    * The parts share the time of the word by their length, with something over, so that a
    * short part is not gone before it is seen. A reading that stops on the word shows it
@@ -519,7 +503,7 @@ export class WordDisplay {
    * due at the latest.
    */
   private showInParts(pieces: string[], sequel: string, look: Look, turn: Turn): void {
-    const later: Look = { ...look, showSeparator: false, calloutType: undefined };
+    const later: Look = { ...look, calloutType: undefined };
     const fitsWhole = (text: string, first: boolean): boolean => {
       const { viewport, focusWordEl, orpEl } = this.draw(text, first ? look : later);
       return !focusWordEl || !orpEl || this.fits(viewport, focusWordEl, orpEl);
@@ -646,7 +630,7 @@ export class WordDisplay {
 
     if (sequel.length) {
       // Hard space that won’t collapse / disappear inside an inline-flex row
-      lineEl.appendChild(document.createTextNode('\u00A0'));
+      lineEl.appendChild(lineEl.ownerDocument.createTextNode('\u00A0'));
       lineEl.createSpan({ text: sequel, cls: 'foveafocus-inline-context' });
     }
 
@@ -664,7 +648,8 @@ export class WordDisplay {
    * middle of the span comes to stand on the focus mark.
    */
   private applyOrpAnchoring(lineEl: HTMLElement, orpEl: HTMLElement | null): void {
-    lineEl.style.transform = 'translateX(0px)';
+    // Measured where the stylesheet puts the line, not shifted
+    lineEl.style.transform = '';
     if (!orpEl) return;
 
     const orp = orpEl.getBoundingClientRect();
@@ -710,8 +695,7 @@ export class WordDisplay {
   ): number {
     if (!focusWordEl || !orpEl) return startSize;
 
-    const prevTransition = focusWordEl.style.transition;
-    focusWordEl.style.transition = 'none';
+    focusWordEl.addClass('foveafocus-no-transition');
 
     const fitsFocusWord = (): boolean => this.fits(viewportEl, focusWordEl, orpEl);
 
@@ -720,7 +704,7 @@ export class WordDisplay {
     lineEl.getBoundingClientRect();
 
     if (fitsFocusWord()) {
-      focusWordEl.style.transition = prevTransition;
+      focusWordEl.removeClass('foveafocus-no-transition');
       return startSize;
     }
 
@@ -754,7 +738,7 @@ export class WordDisplay {
       const startsInside = (): boolean => this.startsInside(viewportEl, focusWordEl, orpEl);
       if (!startsInside()) best = largest(startsInside, best);
     }
-    focusWordEl.style.transition = prevTransition;
+    focusWordEl.removeClass('foveafocus-no-transition');
 
     return best;
   }

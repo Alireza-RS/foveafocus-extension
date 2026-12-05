@@ -7,22 +7,6 @@
  * Eliminates hardcoded strings and magic numbers scattered throughout the codebase.
  * Provides a single source of truth for all configuration values.
  *
- * **Problem Solved**: Before extraction, rsvp-view.ts and other files contained
- * 50+ magic strings and numbers (e.g., 'foveafocus-btn', 300ms delays, min/max limits).
- * This caused:
- * - Inconsistency: Same values duplicated with slight variations
- * - Hard to maintain: Changing a CSS class required finding all occurrences
- * - Error-prone: Typos in string literals only discovered at runtime
- *
- * **Solution**: Centralize all constants in one file:
- * - CSS class names (CSS_CLASSES)
- * - Timing delays (TIMING)
- * - Text length limits (TEXT_LIMITS)
- * - Control increments (INCREMENTS)
- * - Value ranges (LIMITS)
- * - UI icons (ICONS)
- * - Heading multipliers (HEADING_MULTIPLIERS)
- *
  * ARCHITECTURE
  * ────────────
  * **Const Assertions**: All exports use `as const` to:
@@ -41,7 +25,7 @@
  * - Behavior timing (TIMING)
  * - Content validation (TEXT_LIMITS)
  * - User interactions (INCREMENTS, LIMITS)
- * - Visual elements (ICONS, HEADING_MULTIPLIERS)
+ * - Visual elements (ICONS, HEADING_MULTIPLIERS, FOCUS_BAND)
  *
  * OUTLINE
  * ───────
@@ -54,8 +38,6 @@
  * ├─ 7. HEADING_MULTIPLIERS - Font size multipliers for markdown headings
  * ├─ 8. FOCUS_BAND - Measures of the band the word is read in
  * └─ 9. LINK - What is taken for a link
- *
- * @version 1.3.1
  */
 
 // ============================================================================
@@ -79,8 +61,6 @@ export const CSS_CLASSES = {
   // Display area
   display: 'foveafocus-display',
   word: 'foveafocus-word',
-  welcome: 'foveafocus-welcome',
-  highlight: 'foveafocus-highlight',
 
   // Context
   contextBefore: 'foveafocus-context-before',
@@ -104,7 +84,6 @@ export const CSS_CLASSES = {
   smallBtn: 'small-btn',
 
   // Value displays
-  wpmValue: 'wpm-value',
   typedNumber: 'foveafocus-row-number',
 
   // State classes
@@ -144,7 +123,7 @@ export const TIMING = {
 export const TEXT_LIMITS = {
   /** Minimum characters in full document to load */
   minContentLength: 50,
-  /** Minimum words in parsed text to display */
+  /** Minimum characters in parsed text to display */
   minParsedLength: 10,
 } as const;
 

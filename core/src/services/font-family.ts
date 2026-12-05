@@ -1,4 +1,9 @@
+import { Platform } from "obsidian";
+
 let cached: string[] | null = null;
+
+/** The window of a browser that can list the fonts of the system */
+type WithLocalFonts = Window & { queryLocalFonts?: () => Promise<Array<{ family: string }>> };
 
 function uniqSorted(arr: string[]): string[] {
   return Array.from(new Set(arr)).filter(Boolean).sort((a, b) => a.localeCompare(b));
@@ -19,12 +24,15 @@ function parseWindowsReg(output: string): string[] {
 
 function execCmd(cmd: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { exec } = require("child_process") as typeof import("child_process");
-    exec(cmd, { windowsHide: true, maxBuffer: 10 * 1024 * 1024 }, (err: any, stdout: string) => {
-      if (err) reject(err);
-      else resolve(stdout ?? "");
-    });
+    if (Platform.isDesktopApp) {
+      const { exec } = require("child_process") as typeof import("child_process");
+      exec(cmd, { windowsHide: true, maxBuffer: 10 * 1024 * 1024 }, (err: Error | null, stdout: string) => {
+        if (err) reject(err);
+        else resolve(stdout ?? "");
+      });
+    } else {
+      reject(new Error("Commands run in the desktop app only"));
+    }
   });
 }
 
@@ -32,11 +40,11 @@ export async function getInstalledFontFamilies(): Promise<string[]> {
   if (cached) return cached;
 
   // 1) Best case: the local fonts API of Chromium, where the app's build has it
-  const qlf = (window as any).queryLocalFonts;
+  const qlf = (window as WithLocalFonts).queryLocalFonts;
   if (typeof qlf === "function") {
     try {
       const fonts = await qlf();
-      const families = uniqSorted(fonts.map((f: any) => f.family));
+      const families = uniqSorted(fonts.map((f) => f.family));
       if (families.length) return (cached = families);
     } catch {
       // fall through
@@ -45,7 +53,7 @@ export async function getInstalledFontFamilies(): Promise<string[]> {
 
   // 2) OS-level fallback (desktop only)
   try {
-    const platform = (process as any)?.platform as string | undefined;
+    const platform = typeof process === "undefined" ? undefined : process.platform;
     if (!platform) return (cached = []);
 
     if (platform === "win32") {

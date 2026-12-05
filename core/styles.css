@@ -185,18 +185,11 @@
 /* ===== MAIN DISPLAY AREA (total focus) ===== */
 .foveafocus-display {
   flex: 1;
-  min-height: 400px;
   padding: 20px 20px;
-
   display: flex;
-  grid-template-rows: 1fr auto 1fr;
-  row-gap: 24px;
-
-  /* center horizontally, but do NOT vertical-center the whole stack */
-  justify-items: center;
   align-items: stretch;
 
-  /* important for overflow + preventing grid rows from expanding */
+  /* lets the area shrink below the height of what it holds */
   min-height: 0;
   width: 100%;
 
@@ -225,7 +218,34 @@
   line-height: 1.6;
   transition: opacity 0.2s ease;
   white-space: pre-wrap;
+  /* The lines come already broken where the browser wraps them: none is broken again */
+  word-break: normal;
+  overflow-wrap: normal;
   overflow: hidden;
+}
+
+/* Off screen, the lines round the word are laid out to find where the browser wraps them */
+.foveafocus-measure-host {
+  position: fixed;
+  left: -100000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+  overflow: visible;
+}
+
+.foveafocus-measure-host > div {
+  box-sizing: border-box;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Bold text of the theme, set out of sight to read its colour */
+.foveafocus-probe {
+  position: absolute;
+  visibility: hidden;
 }
 
 /* Context brightness when paused vs running (based on scrollable class) */
@@ -276,6 +296,11 @@
   flex: 1 1 auto;
 }
 
+/* No transition while a word is measured to fit */
+.foveafocus-no-transition {
+  transition: none !important;
+}
+
 /* Main word - MAXIMUM FOCUS */
 .foveafocus-word {
   min-width: 200px;
@@ -301,6 +326,8 @@
   position: relative;
   align-self: center;
   line-height: 1.35; /* fix baseline movement */
+  text-shadow: none;
+  filter: none;
 
   /* The height of the band, the length of its ticks, and how far text is raised (as a part
      of its font size) for the letters to stand in the middle of the band. The reader sets
@@ -324,11 +351,6 @@
   align-self: center;
   z-index: 1;
   width: 100%;
-}
-
-/* Welcome message, handled in JS */
-.foveafocus-welcome {
-  font-weight: normal;
 }
 
 .foveafocus-highlight {
@@ -550,29 +572,6 @@
 
 /* ===== RESPONSIVE ===== */
 @media (max-width: 768px) {
-  .foveafocus-display {
-    flex: 1;
-    min-height: 400px;
-    padding: 20px 20px;
-
-    display: flex;
-    grid-template-rows: 1fr auto 1fr;
-    row-gap: 24px;
-
-    /* center horizontally, but do NOT vertical-center the whole stack */
-    justify-items: center;
-    align-items: stretch;
-
-    /* important for overflow + preventing grid rows from expanding */
-    min-height: 0;
-    width: 100%;
-
-    height: 100%;
-    justify-content: center;
-    flex-direction: column;
-    gap: 30px;
-  }
-
   /* The settings can get tall too */
   .foveafocus-settings {
     bottom: 70px;
@@ -766,7 +765,6 @@
 }
 
 /* ===== DROPDOWN MENUS ===== */
-.foveafocus-menu,
 .foveafocus-outline-menu {
   position: fixed;
   z-index: 10000;
@@ -779,6 +777,11 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   min-width: 300px;
   max-width: 500px;
+}
+
+/* A menu is not seen until it has been placed */
+.foveafocus-menu-placing {
+  visibility: hidden;
 }
 
 /* Menu title */
@@ -857,15 +860,6 @@
 
 .foveafocus-outline-dropdown:hover {
   opacity: 1;
-}
-
-/* ===== HEADING DISPLAY ===== */
-.foveafocus-heading-separator {
-  width: 60%;
-  height: 2px;
-  background: var(--text-muted);
-  opacity: 0.4;
-  margin: 0 auto 20px auto;
 }
 
 /* Callout icon styling */
@@ -1312,18 +1306,6 @@
   opacity: 1;
 }
 
-/* vertical guide 
-.foveafocus-focus-dashes::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 12px;
-  bottom: 12px;
-  width: 1px;
-  transform: translateX(-50%);
-  background: var(--background-modifier-border);
-  opacity: 0.35;
-} */
 
 /* top/bottom dashes */
 .foveafocus-focus-dashes::after {
@@ -1382,6 +1364,16 @@
   overflow-y: auto;
   overflow-x: hidden;
   color: var(--text-normal);
+  display: none;
+}
+
+.foveafocus-font-suggest.is-open {
+  display: block;
+}
+
+/* Opened above the field, where there is more room above it than below */
+.foveafocus-font-suggest-up {
+  transform: translateY(-100%);
 }
 
 .foveafocus-font-suggest-item {

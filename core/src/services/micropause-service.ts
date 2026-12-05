@@ -3,8 +3,8 @@
  *
  * PURPOSE
  * ───────
- * Centralizes micropause logic using Strategy Pattern to eliminate duplication.
- * Previously duplicated across calculateDelay() and calculateAccurateRemainingTime().
+ * Centralizes micropause logic using Strategy Pattern, for the delay of each word and the
+ * estimates of reading time alike.
  *
  * ARCHITECTURE
  * ────────────

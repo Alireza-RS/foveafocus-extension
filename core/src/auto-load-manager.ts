@@ -7,18 +7,11 @@
  * Encapsulates the complex logic of tracking cursor position, text selection,
  * and file changes to automatically load content into FoveaFocus.
  *
- * This class was extracted from a 170-line setupAutoLoad() method in rsvp-view.ts
- * to improve:
- * - Testability: Isolated logic can be unit tested
- * - Readability: Clear class structure vs nested callbacks
- * - Maintainability: Single responsibility principle
- * - Reusability: Could be used by other speed reading views
- *
  * ARCHITECTURE
  * ────────────
  * The AutoLoadManager operates in three modes:
  *
- * 1. **Selection Mode**: User selects text → load selection immediately
+ * 1. **Selection Mode**: User selects more text than the setting's length → load selection immediately
  * 2. **Cursor Mode**: User moves cursor → load full document from cursor position
  * 3. **File Change Mode**: User opens new file → load content with delay
  *
@@ -29,7 +22,7 @@
  * - lastCheckTime: Throttles checks to 150ms intervals
  *
  * Integration with Obsidian:
- * - Listens to editor events (mouseup, keyup, active-leaf-change, file-open)
+ * - Called by the view on editor events (mouseup, keyup, active-leaf-change, file-open)
  * - Extracts content from MarkdownView using editor API
  * - Respects TEXT_LIMITS and TIMING constants
  *
@@ -44,13 +37,11 @@
  * │  └─ extractEditorContent() - Extracts text and metadata from active editor
  * └─ 3. AUTOLOADMANAGER CLASS
  *    ├─ constructor() - Initialize with app, callback, visibility check
+ *    ├─ syncStateToEditor() - Take the editor's state as already loaded
  *    ├─ checkSelectionOrCursor() - Main logic for selection/cursor tracking
  *    ├─ loadFromEditor() - Load content with delay (file-open, leaf-change)
  *    ├─ resetForNewFile() - Reset state when file changes
- *    ├─ hasFileChanged() - Check if file path changed
- *    └─ getState() - Debug accessor for current state
- *
- * @version 1.3.1
+ *    └─ hasFileChanged() - Check if file path changed
  */
 
 // ============================================================================
@@ -260,9 +251,6 @@ export function extractEditorContent(
  * Manages the complex state tracking and event handling required to automatically
  * load content into FoveaFocus as the user navigates and selects text.
  *
- * **Extraction History**: This class was extracted from a 170-line setupAutoLoad()
- * method in rsvp-view.ts to improve testability and maintainability.
- *
  * **Key Responsibilities**:
  * - Track selection changes and load selected text
  * - Track cursor position changes and reload from new position
@@ -275,30 +263,6 @@ export function extractEditorContent(
  * - lastCursorPosition: Prevents reload on tiny movements
  * - lastFilePath: Detects file switches
  * - lastCheckTime: Implements throttling
- *
- * @example
- * ```typescript
- * // Initialize in view
- * this.autoLoadManager = new AutoLoadManager(
- *   this.app,
- *   (text, source) => this.loadText(text, source),
- *   () => this.isViewShown
- * );
- *
- * // Use in event handlers
- * this.registerDomEvent(document, 'keyup', (evt) => {
- *   if (isNavigationKey(evt) || isSelectionKey(evt)) {
- *     this.autoLoadManager.checkSelectionOrCursor();
- *   }
- * });
- *
- * // Use in file-open event
- * this.registerEvent(
- *   this.app.workspace.on('file-open', () => {
- *     this.autoLoadManager.loadFromEditor(300);
- *   })
- * );
- * ```
  */
 export class AutoLoadManager {
   private state: AutoLoadState;
@@ -349,6 +313,21 @@ export class AutoLoadManager {
   }
 
   /**
+   * Takes the editor's file, selection and cursor as what is loaded already, so that the
+   * next check does not load them again: called when the view loads text by other means.
+   */
+  public syncStateToEditor(): void {
+    const content = extractEditorContent(this.app);
+    if (!content.currentFile) return;
+
+    this.state.lastFilePath = content.currentFile.path;
+    this.state.lastSelection = content.selection ?? '';
+    if (typeof content.cursorPosition === 'number') {
+      this.state.lastCursorPosition = content.cursorPosition;
+    }
+  }
+
+  /**
    * Check for selection or cursor changes and load text if needed
    *
    * This is the main method called by keyboard and mouse event handlers.
@@ -358,7 +337,7 @@ export class AutoLoadManager {
    * **Logic Flow**:
    * 1. Throttle: Skip if less than 150ms since last check
    * 2. Extract editor content (selection, cursor position, etc.)
-   * 3. Priority 1: If selection exists and changed → load selection
+   * 3. Priority 1: If a selection longer than the setting's length exists and changed → load selection
    * 4. Priority 2: If cursor moved → reload from new cursor position
    *
    * **Prevents Redundant Loads**:
@@ -370,29 +349,17 @@ export class AutoLoadManager {
    * @example
    * ```typescript
    * // In rsvp-view.ts setupAutoLoad()
-   * this.registerDomEvent(document, 'keyup', (evt) => {
+   * this.registerDomEvent(this.doc, 'keyup', (evt) => {
    *   if (isNavigationKey(evt) || isSelectionKey(evt)) {
    *     this.autoLoadManager.checkSelectionOrCursor();
    *   }
    * });
    *
-   * this.registerDomEvent(document, 'mouseup', () => {
+   * this.registerDomEvent(this.doc, 'mouseup', () => {
    *   this.autoLoadManager.checkSelectionOrCursor();
    * });
    * ```
    */
-
-  public syncStateToEditor(): void {
-    const content = extractEditorContent(this.app);
-    if (!content.currentFile) return;
-
-    this.state.lastFilePath = content.currentFile.path;
-    this.state.lastSelection = content.selection ?? '';
-    if (typeof content.cursorPosition === 'number') {
-      this.state.lastCursorPosition = content.cursorPosition;
-    }
-  }
-  
   checkSelectionOrCursor(): void {
     // Throttle checks
     const now = Date.now();
@@ -441,7 +408,7 @@ export class AutoLoadManager {
    * delay, giving Obsidian time to fully activate the editor.
    *
    * **Priority Logic**:
-   * 1. If text is selected → load selection (rare on file open)
+   * 1. If more text than the setting's length is selected → load selection (rare on file open)
    * 2. Otherwise → load full document from cursor position
    *
    * **Delay Rationale**:

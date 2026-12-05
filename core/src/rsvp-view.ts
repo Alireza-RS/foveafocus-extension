@@ -1,46 +1,6 @@
 /**
  * @file rsvp-view.ts
  * @description Main view component for FoveaFocus RSVP speed reading
- *
- * ARCHITECTURE:
- * This view implements a clean separation of concerns using utility classes:
- * - ViewState: Centralized reactive state management with event emission
- * - DOMRegistry: Efficient DOM element caching and batch updates
- * - AutoLoadManager: Automatic text loading from editor with cursor tracking
- * - UI Builders: Reusable component factories for consistent UI
- *
- * OUTLINE:
- * ├─ 1. IMPORTS & CONSTANTS
- * ├─ 2. CLASS DEFINITION
- * │  ├─ Properties & Constructor
- * │  └─ Obsidian View Lifecycle
- * ├─ 3. UI CONSTRUCTION
- * │  ├─ buildUI() orchestrator
- * │  ├─ buildToggleBar()
- * │  ├─ buildDisplayArea()
- * │  ├─ buildProgressBar()
- * │  ├─ buildControls()
- * │  └─ buildInlineSettings()
- * ├─ 4. USER INTERACTIONS
- * │  ├─ changeValue() - Unified value changes
- * │  ├─ togglePanel() - Panel visibility
- * │  ├─ toggleContextDisplay()
- * │  └─ openInNewTab() - Open in fullscreen tab
- * ├─ 5. AUTO-LOAD SYSTEM
- * │  └─ setupAutoLoad() - Event registration
- * ├─ 6. HOTKEYS & KEYBOARD
- * │  ├─ setupHotkeys()
- * │  ├─ handleKeyPress()
- * │  └─ togglePlay()
- * ├─ 7. READING ENGINE CALLBACKS
- * │  ├─ onWordChange()
- * ├─ 8. TEXT LOADING
- * │  └─ loadText() - Main text loading method
- * └─ 9. SETTINGS & LIFECYCLE
- *    ├─ updateSettings()
- *    └─ onClose()
- *
- * @version 2.0.0 - Refactored for maintainability
  */
 
 // ============================================================================
@@ -52,7 +12,6 @@ import { RSVPEngine } from './rsvp-engine';
 import { FoveaFocusSettings, WordChunk, HeadingInfo } from './types';
 import { parseMarkdown, tokenAtOffset } from './markdown-parser';
 import { markdownFilters } from './filters';
-import { ViewState } from './view-state';
 import { DOMRegistry } from './dom-registry';
 import { OutlineManager } from './outline-manager';
 import { Turn, WordDisplay } from './word-display';
@@ -83,10 +42,7 @@ import { AutoLoadManager, isNavigationKey, isSelectionKey } from './auto-load-ma
 /**
  * Main view component for FoveaFocus RSVP speed reading
  *
- * Implements Obsidian's ItemView interface to provide a custom view for
- * displaying text word-by-word at configurable speeds (WPM).
- *
- * @extends ItemView
+ * A modal that displays text word-by-word at configurable speeds (WPM).
  */
 export class FoveaFocusView extends Modal {
 
@@ -107,8 +63,8 @@ private _saveSettingsTimer: number | null = null;
   /** Plugin settings (WPM, font size, colors, etc.) */
   private settings: FoveaFocusSettings;
 
-  /** Centralized reactive state manager */
-  private state: ViewState;
+  /** Whether the reader's panel of settings is open */
+  private showingControls = false;
 
   /** DOM element registry for efficient updates */
   private dom: DOMRegistry;
@@ -149,9 +105,6 @@ private _saveSettingsTimer: number | null = null;
 
   /** Settings panel (inline configuration) */
   private settingsEl: HTMLElement;
-
-  /** Progress bar container */
-  private progressEl: HTMLElement;
 
   /** The outline bar, showing the headings the word stands under */
   private outlineEl: HTMLElement;
@@ -213,15 +166,12 @@ private _saveSettingsTimer: number | null = null;
   private mobileControlsEl: HTMLElement;
 
   private isMobileUI(): boolean {
-    const p = Platform as any;
-    if (typeof p?.isMobileApp === "boolean") return p.isMobileApp;
-    if (typeof p?.isMobile === "boolean") return p.isMobile;
+    return Platform.isMobileApp;
+  }
 
-    const a = this.app as any;
-    if (typeof a?.isMobile === "boolean") return a.isMobile;
-
-    // fallback only
-    return window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches ?? false;
+  /** The document the reader stands in */
+  private get doc(): Document {
+    return this.modalEl.ownerDocument;
   }
 
   private getActiveFontSize(): number {
@@ -272,8 +222,11 @@ private _saveSettingsTimer: number | null = null;
   /**
    * Creates a new FoveaFocusView instance
    *
-   * @param leaf - Obsidian workspace leaf to attach to
+   * @param app - The app the reader is opened in
    * @param settings - Plugin settings
+   * @param onModalClose - Called when the reader has closed
+   * @param onSettingsSave - Called when a setting changed in the reader is to be saved
+   * @param onContextRoom - Told the lines of context the window has room for, and whether on the mobile profile
    */
   constructor(
     app: App,
@@ -287,13 +240,6 @@ private _saveSettingsTimer: number | null = null;
     this.onModalClose = onModalClose;
     this.onSettingsSave = onSettingsSave;
     this.onContextRoom = onContextRoom;
-
-    // Initialize state manager with curyrent settings
-    this.state = new ViewState({
-      currentWpm: this.isMobileUI() ? settings.mobileWpm : settings.wpm,
-      currentChunkSize: this.isMobileUI() ? settings.mobileChunkSize : settings.chunkSize,
-      currentFontSize: this.getActiveFontSize(),
-    });
 
     // Initialize DOM registry for efficient element updates
     this.dom = new DOMRegistry();
@@ -328,7 +274,7 @@ private _saveSettingsTimer: number | null = null;
    * Called when the view is opened
    * Builds UI, sets up hotkeys, and registers auto-load
    */
-  async onOpen(): Promise<void> {
+  onOpen(): void {
     this.isOpen = true;
     this.contentEl.empty();              // important if reopened
     this.modalEl.addClass('foveafocus-modal');
@@ -365,7 +311,7 @@ private _saveSettingsTimer: number | null = null;
       this.wordDisplay.refresh();
       this.fitContextToWindow();
     };
-    this.registerDomEvent(document.fonts, 'loadingdone', refit);
+    this.registerDomEvent(this.doc.fonts, 'loadingdone', refit);
     this.registerDomEvent(window, 'resize', refit);
     this.hotkeyHandler = new HotkeyHandler(this.settings, {
       onTogglePlay: () => this.togglePlay(),
@@ -375,7 +321,6 @@ private _saveSettingsTimer: number | null = null;
       onDecrementWpm: () => this.changeValue('wpm', -INCREMENTS.wpm),
       onQuit: () => this.engine.stop()
     });
-    this.engine.setUseMobileProfile(this.isMobileUI());
 
     // Note: don't render the welcome message immediately. Auto-load usually
     // loads content right after open, and the immediate welcome render causes
@@ -386,7 +331,7 @@ private _saveSettingsTimer: number | null = null;
     this.fitContextToWindow();
     this.setupOutsideClickToClosePanels();
     this.defocusInteractiveElements();
-    requestAnimationFrame(() => this.defocusInteractiveElements());
+    window.requestAnimationFrame(() => this.defocusInteractiveElements());
     this.setupHotkeys();
 
     // Setup auto-load when layout is ready
@@ -428,18 +373,14 @@ private _saveSettingsTimer: number | null = null;
    * Called when the view is closed
    * Stops reading and cleans up resources
    */
-  async onClose(): Promise<void> {
+  onClose(): void {
     this.isOpen = false;
     this._cleanupRegistered();
 
     this.engine.stop();
     this.timeoutManager.clearAll();
     this.dom.clear();
-
-    if (this.keydownHandler) {
-      document.removeEventListener('keydown', this.keydownHandler);
-      this.keydownHandler = null;
-    }
+    this.keydownHandler = null;
 
     this.contentEl.empty();
     this.onModalClose?.();
@@ -474,7 +415,7 @@ private _saveSettingsTimer: number | null = null;
     createButton(this.toggleBar, {
       icon: ICONS.settings,
       title: 'Settings (S)',
-      onClick: () => this.togglePanel('controls'),
+      onClick: () => this.togglePanel(),
       className: CSS_CLASSES.toggleBtn,
     });
     // The reader is closed by a button of its own, beside the one for its settings: the app's
@@ -528,7 +469,7 @@ private _saveSettingsTimer: number | null = null;
       return true;
     };
 
-    (this.registerDomEvent as any)(displayArea, 'pointerdown', (e: PointerEvent) => {
+    this.registerDomEvent(displayArea, 'pointerdown', (e: PointerEvent) => {
       if (e.button !== 0) return;
 
       const shouldToggle = computeShouldToggle(e.target as HTMLElement | null);
@@ -547,7 +488,7 @@ private _saveSettingsTimer: number | null = null;
       );
 
       if (!startedInContext) {
-        try { displayArea.setPointerCapture(e.pointerId); } catch {}
+        try { displayArea.setPointerCapture(e.pointerId); } catch { /* the pointer is gone already: there is nothing to capture */ }
       }
     }, { capture: true });
 
@@ -565,7 +506,7 @@ private _saveSettingsTimer: number | null = null;
 
     const resetDisplayPointer = (e?: PointerEvent) => {
       if (e && displayPointerId === e.pointerId) {
-        try { displayArea.releasePointerCapture(e.pointerId); } catch {}
+        try { displayArea.releasePointerCapture(e.pointerId); } catch { /* the pointer was never captured */ }
       }
       displayPointerDown = false;
       displayPointerMoved = false;
@@ -604,7 +545,7 @@ private _saveSettingsTimer: number | null = null;
     let wheelDir = 0;
     const WHEEL_THRESHOLD = 80;
 
-    (this.registerDomEvent as any)(
+    this.registerDomEvent(
       displayArea,
       'wheel',
       (e: WheelEvent) => {
@@ -647,22 +588,14 @@ private _saveSettingsTimer: number | null = null;
     this.contextBeforeEl = displayArea.createDiv({
       cls: `${CSS_CLASSES.contextBefore} ${showContextNow ? '' : CSS_CLASSES.hidden}`,
     });
-    this.dom.register('contextBeforeEl', this.contextBeforeEl);
-    this.contextBeforeEl.style.whiteSpace = 'pre-wrap';
-    this.applyContextLayout();
 
     this.wordEl = displayArea.createDiv({ cls: CSS_CLASSES.word });
     this.wordEl.style.setProperty("font-size", `${this.getActiveFontSize()}px`, "important");
     this.applyFoveaFocusFont(this.settings.fontFamily);
-    this.wordEl.style.textShadow = "none";
-    this.wordEl.style.filter = "none";
-    this.dom.register('wordEl', this.wordEl);
 
     this.contextAfterEl = displayArea.createDiv({
       cls: `${CSS_CLASSES.contextAfter} ${showContextNow ? '' : CSS_CLASSES.hidden}`,
     });
-    this.dom.register('contextAfterEl', this.contextAfterEl);
-    this.contextAfterEl.style.whiteSpace = 'pre-wrap';
     for (const el of [this.contextBeforeEl, this.contextAfterEl]) {
       el.addEventListener('pointerenter', () => el.removeClass('foveafocus-context-held'));
     }
@@ -682,12 +615,12 @@ private _saveSettingsTimer: number | null = null;
     // Bottom bar wrapper: progress on top, controls beneath
     this.bottomBarEl = this.mainContainerEl.createDiv({ cls: "foveafocus-bottom-bar" });
 
-    this.progressEl = this.bottomBarEl.createDiv({ cls: CSS_CLASSES.progressContainer });
+    const progressEl = this.bottomBarEl.createDiv({ cls: CSS_CLASSES.progressContainer });
 
     // Native progress element
-    this.progressBarEl = this.progressEl.createEl("progress", {
+    this.progressBarEl = progressEl.createEl("progress", {
       cls: "metadata-progress rsvp-progress-bar",
-    }) as HTMLProgressElement;
+    });
 
     this.registerDomEvent(this.progressBarEl, 'pointerdown', (e: PointerEvent) => {
       if (e.button !== 0) return;
@@ -731,14 +664,12 @@ private _saveSettingsTimer: number | null = null;
       this.progressBarLastTooltipIndex = null;
 
       if (this.progressBarHoverRaf !== null) {
-        cancelAnimationFrame(this.progressBarHoverRaf);
+        window.cancelAnimationFrame(this.progressBarHoverRaf);
         this.progressBarHoverRaf = null;
       }
 
       this.restoreProgressTooltipToPercent();
     });
-
-    this.dom.register("progressBar", this.progressBarEl);
 
     // Respect setting without relying on CSS
     this.progressBarEl.style.display = this.settings.showProgress ? "" : "none";
@@ -773,27 +704,10 @@ private _saveSettingsTimer: number | null = null;
   private ensureContextMeasureHost(): void {
     if (this._contextMeasureHostEl) return;
 
-    const host = this.modalEl.createDiv();
-    host.style.position = 'fixed';
-    host.style.left = '-100000px';
-    host.style.top = '0';
-    host.style.visibility = 'hidden';
-    host.style.pointerEvents = 'none';
-    host.style.zIndex = '-1';
-    host.style.overflow = 'visible';
-
-    const mk = () => {
-      const el = host.createDiv();
-      el.style.boxSizing = 'border-box';
-      el.style.whiteSpace = 'pre-wrap';
-      (el.style as any).overflowWrap = 'anywhere';
-      el.style.wordBreak = 'break-word';
-      return el;
-    };
-
+    const host = this.modalEl.createDiv({ cls: 'foveafocus-measure-host' });
     this._contextMeasureHostEl = host;
-    this._contextMeasureBeforeEl = mk();
-    this._contextMeasureAfterEl = mk();
+    this._contextMeasureBeforeEl = host.createDiv();
+    this._contextMeasureAfterEl = host.createDiv();
   }
 
   private syncMeasureStyle(fromEl: HTMLElement, measureEl: HTMLElement): void {
@@ -830,27 +744,22 @@ private _saveSettingsTimer: number | null = null;
     this.syncMeasureStyle(targetEl, measureEl);
     measureEl.setText(text ?? '');
 
+    const blank = (): string[] => new Array<string>(n).fill('');
     const node = measureEl.firstChild;
-    if (!node || node.nodeType !== Node.TEXT_NODE) {
-      return mode === 'first' ? Array(n).fill('') : Array(n).fill('');
-    }
+    if (!node || node.nodeType !== Node.TEXT_NODE) return blank();
 
     const textNode = node as Text;
     const full = textNode.data ?? '';
     const len = full.length;
 
-    if (len === 0) {
-      return mode === 'first' ? Array(n).fill('') : Array(n).fill('');
-    }
+    if (len === 0) return blank();
 
-    const range = document.createRange();
+    const range = measureEl.ownerDocument.createRange();
     range.setStart(textNode, 0);
     range.setEnd(textNode, len);
 
     const rects = Array.from(range.getClientRects());
-    if (rects.length === 0) {
-      return mode === 'first' ? Array(n).fill('') : Array(n).fill('');
-    }
+    if (rects.length === 0) return blank();
 
     // Unique visual line "tops"
     const tops: number[] = [];
@@ -984,9 +893,7 @@ private _saveSettingsTimer: number | null = null;
     ro.observe(this.contextAfterEl);
 
     this._contextResizeObserver = ro;
-    this._domUnsubs.push(() => {
-      try { ro.disconnect(); } catch {}
-    });
+    this._domUnsubs.push(() => ro.disconnect());
   }
 
   private buildMobileControls(): void {
@@ -1065,7 +972,6 @@ private _saveSettingsTimer: number | null = null;
     this.settingsEl = this.mainContainerEl.createDiv({
       cls: `${CSS_CLASSES.settings} ${CSS_CLASSES.hidden}`,
     });
-    this.dom.register('settingsEl', this.settingsEl);
 
     // WPM control (duplicate for inline settings)
     createNumberControl(
@@ -1207,9 +1113,7 @@ private _saveSettingsTimer: number | null = null;
    * window of its own beside the reader.
    */
   private syncPanel(): void {
-    const wpm = this.engine.getWpm();
-    this.state.update({ currentWpm: wpm, currentChunkSize: this.engine.getChunkSize(), currentFontSize: this.getActiveFontSize() });
-    this.dom.updateMultipleText({ wpmValue: String(wpm), wpmInlineValue: String(wpm) });
+    this.dom.updateText('wpmInlineValue', this.engine.getWpm());
     this.dom.updateText('fontValue', this.getActiveFontSize());
     this.dom.updateText('chunkValue', this.engine.getChunkSize());
     this.syncingPanel = true;
@@ -1234,18 +1138,10 @@ private _saveSettingsTimer: number | null = null;
   }
 
   private syncBoldColorToTheme(): void {
-    const probe = document.createElement('span');
-    probe.style.position = 'absolute';
-    probe.style.visibility = 'hidden';
-    probe.innerHTML = '<strong>probe</strong>';
-
-    this.modalEl.appendChild(probe);
-
-    const strongEl = probe.querySelector('strong') as HTMLElement | null;
-    const boldColor = strongEl ? getComputedStyle(strongEl).color : '';
-
+    const probe = this.modalEl.createSpan({ cls: 'foveafocus-probe' });
+    const boldColor = getComputedStyle(probe.createEl('strong', { text: 'Probe' })).color;
     probe.remove();
-  
+
     if (boldColor) {
       this.modalEl.style.setProperty('--foveafocus-bold-color', boldColor);
     }
@@ -1289,8 +1185,7 @@ private _saveSettingsTimer: number | null = null;
   // ============================================================================
 
   /**
-   * Unified value change handler
-   * Replaces 5 separate change functions (changeWpm, changeWpmInline, etc.)
+   * Changes the speed, the words shown at a time or the font size by a step
    *
    * @param type - Type of value to change
    * @param delta - Amount to change (positive or negative)
@@ -1303,13 +1198,7 @@ private _saveSettingsTimer: number | null = null;
       case 'wpm': {
         const newWpm = this.engine.getWpm() + delta;
         this.engine.setWpm(newWpm);
-        const wpm = this.engine.getWpm();
-        this.state.set('currentWpm', wpm);
-
-        this.dom.updateMultipleText({
-          wpmValue: String(wpm),
-          wpmInlineValue: String(wpm),
-        });
+        this.dom.updateText('wpmInlineValue', this.engine.getWpm());
         break;
       }
 
@@ -1317,7 +1206,6 @@ private _saveSettingsTimer: number | null = null;
         const newSize = this.engine.getChunkSize() + delta;
         this.engine.setChunkSize(newSize);
         const size = this.engine.getChunkSize();
-        this.state.set('currentChunkSize', size);
         this.dom.updateText('chunkValue', size);
         this.wordDisplay?.setChunkSize(size);
         break;
@@ -1331,7 +1219,6 @@ private _saveSettingsTimer: number | null = null;
         );
 
         this.settings[key] = next;
-        this.state.set('currentFontSize', next);
         if (this.wordEl) this.wordEl.style.fontSize = `${next}px`;
         this.dom.updateText('fontValue', next);
         this.wordDisplay?.setBaseFontSize(next);
@@ -1358,20 +1245,14 @@ private _saveSettingsTimer: number | null = null;
   }
 
   /**
-   * Unified panel toggle handler
-   * Replaces 3 separate toggle functions (toggleControls, etc.)
-   *
-   * @param panel - Panel to toggle ('controls')
+   * Opens or closes the reader's panel of settings
    */
-  private togglePanel(panel: 'controls' ): void {
+  private togglePanel(): void {
     const wasAnyOpen = this.isAnyInlinePanelOpen();
 
-    if (panel === 'controls') {
-      this.state.toggle('showingControls');
-      const showing = this.state.get('showingControls');
-      this.settingsEl.toggleClass(CSS_CLASSES.hidden, !showing);
-      this.makeRoomForPanel();
-    }
+    this.showingControls = !this.showingControls;
+    this.settingsEl.toggleClass(CSS_CLASSES.hidden, !this.showingControls);
+    this.makeRoomForPanel();
 
     const isAnyOpenNow = this.isAnyInlinePanelOpen();
 
@@ -1389,7 +1270,7 @@ private _saveSettingsTimer: number | null = null;
   }
 
   private isAnyInlinePanelOpen(): boolean {
-    return !!(this.state.get('showingControls'));
+    return this.showingControls;
   }
 
   private pausePlaybackForInlinePanel(): void {
@@ -1417,7 +1298,7 @@ private _saveSettingsTimer: number | null = null;
     const wasAnyOpen = this.isAnyInlinePanelOpen();
     if (!wasAnyOpen) return;
 
-    this.state.set('showingControls', false);
+    this.showingControls = false;
     this.settingsEl.toggleClass(CSS_CLASSES.hidden, true);
     this.makeRoomForPanel();
 
@@ -1449,7 +1330,7 @@ private _saveSettingsTimer: number | null = null;
 
   private setupOutsideClickToClosePanels(): void {
     this.registerDomEvent(
-      document,
+      this.doc,
       'pointerdown',
       (evt: PointerEvent) => {
         if (!this.isAnyInlinePanelOpen()) return;
@@ -1480,7 +1361,7 @@ private _saveSettingsTimer: number | null = null;
   }
 
   private defocusInteractiveElements(): void {
-    const active = document.activeElement as HTMLElement | null;
+    const active = this.doc.activeElement as HTMLElement | null;
 
     // Only blur buttons, and only inside this modal (don’t break typing in inputs)
     if (active && this.modalEl.contains(active) && active.tagName.toLowerCase() === "button") {
@@ -1567,7 +1448,7 @@ private _saveSettingsTimer: number | null = null;
     );
 
     // Mouse events for cursor tracking
-    this.registerDomEvent(document, 'mouseup', (evt: MouseEvent) => {
+    this.registerDomEvent(this.doc, 'mouseup', (evt: MouseEvent) => {
       if (this.isAutoLoadSuppressed()) return;
 
       const target = evt.target as Node | null;
@@ -1581,14 +1462,14 @@ private _saveSettingsTimer: number | null = null;
     });
 
     // Keyboard events for navigation and selection
-    this.registerDomEvent(document, 'keyup', (evt: KeyboardEvent) => {
+    this.registerDomEvent(this.doc, 'keyup', (evt: KeyboardEvent) => {
       // If FoveaFocus just handled a hotkey, do NOT auto-reload from editor
       if (this.isAutoLoadSuppressed()) return;
 
       // While actively playing, never auto-load (it will constantly fight navigation hotkeys)
       if (this.engine.getIsPlaying()) return;
 
-      const active = document.activeElement as Node | null;
+      const active = this.doc.activeElement;
       if (active && this.modalEl.contains(active)) return;
 
       if (isNavigationKey(evt) || isSelectionKey(evt)) {
@@ -1611,7 +1492,7 @@ private _saveSettingsTimer: number | null = null;
   private setupHotkeys(): void {
     if (this.keydownHandler) return; // prevent duplicates
     this.keydownHandler = (e: KeyboardEvent) => this.handleKeyPress(e);
-    this.registerDomEvent(document, 'keydown', this.keydownHandler);
+    this.registerDomEvent(this.doc, 'keydown', this.keydownHandler);
   }
 
   /**
@@ -1630,7 +1511,7 @@ private _saveSettingsTimer: number | null = null;
     if (!this.mainContainerEl.isShown()) return;
 
     // Don’t hijack keys while typing in an input
-    const tag = (document.activeElement?.tagName ?? '').toLowerCase();
+    const tag = (this.doc.activeElement?.tagName ?? '').toLowerCase();
     if (tag === 'input' || tag === 'textarea') return;
 
     const isCmd = e.ctrlKey || e.metaKey;
@@ -1667,7 +1548,7 @@ private _saveSettingsTimer: number | null = null;
     if (!isCmd && e.key.toLowerCase() === 's') {
       e.preventDefault();
       this.suppressAutoLoad();
-      this.togglePanel('controls');
+      this.togglePanel();
       return;
     }
 
@@ -1700,9 +1581,6 @@ private _saveSettingsTimer: number | null = null;
       }
 
     } else {
-      if (this.state.get('startTime') === 0) {
-        this.state.set('startTime', Date.now());
-      }
       this.engine.play();
       updatePlayPauseButtons(this.dom, true);
 
@@ -1790,7 +1668,6 @@ private _saveSettingsTimer: number | null = null;
 
     const total = this.engine.getTotalWords() || 1;
 
-    // Advance by the *displayed* chunk size so chunkSize > 1 doesn’t lie
     const current = Math.min(total, chunk.index + 1);
 
     this.progressBarEl.max = total;
@@ -2049,16 +1926,6 @@ private _saveSettingsTimer: number | null = null;
       el.style.height = `${panelHeightPx}px`;
       el.style.minHeight = `${panelHeightPx}px`;
       el.style.maxHeight = `${panelHeightPx}px`;
-
-      // IMPORTANT: prevent browser “double wrapping”
-      el.style.whiteSpace = 'pre-wrap';
-      (el.style as any).overflowWrap = 'anywhere';
-      el.style.wordBreak = 'break-word';
-      el.style.wordBreak = 'normal';
-      (el.style as any).overflowWrap = 'normal';
-      el.style.overflowX = 'hidden';
-
-      el.style.textAlign = 'left';
     }
   }
 
@@ -2080,7 +1947,7 @@ private _saveSettingsTimer: number | null = null;
     const opensTitle = marker.test(chunk.text);
 
     // Delegate word display to WordDisplay module
-    this.wordDisplay.displayWord(chunk.text.replace(marker, ''), chunk.title?.level ?? 0, false, chunk.title?.calloutType, opensTitle, this.engine.getIsPlaying() ? this.turn : undefined);
+    this.wordDisplay.displayWord(chunk.text.replace(marker, ''), chunk.title?.level ?? 0, chunk.title?.calloutType, opensTitle, this.engine.getIsPlaying() ? this.turn : undefined);
 
     // Update the outline (only if context changed)
     if (chunk.headingContext && this.outlineManager) {
@@ -2138,7 +2005,6 @@ private _saveSettingsTimer: number | null = null;
 
       const estimatedDurationSec = this.engine.getVirtualRemainingSeconds() + startDelaySec;
 
-      // Display ready message in main word area
       const durationText = this.formatTime(estimatedDurationSec);
 
     // Display ready message in main word area
@@ -2181,7 +2047,6 @@ private _saveSettingsTimer: number | null = null;
       this.engine.play();
       if (this.getActiveShowContext()) this.scheduleContextUpdate(this.getContextAnchorIndex());
       updatePlayPauseButtons(this.dom, true);
-      this.state.set('startTime', Date.now());
 
       // Auto-start is playing => context scroll OFF
       this.setContextScrollEnabled(false);
@@ -2216,17 +2081,9 @@ private _saveSettingsTimer: number | null = null;
     }
 
     // Load text into engine
-    this.engine.setText(plainText, undefined, wordIndexFromCursor);
-    this.wordDisplay?.setDirectionFrom(plainText);
-    this.state.update({ wordsRead: 0, startTime: 0 });
-
-
-    // Remove welcome message
-    const welcomeMsg = this.wordEl.querySelector(`.${CSS_CLASSES.welcome}`);
-    if (welcomeMsg) welcomeMsg.remove();
-
-    if (this.wordDisplay) this.wordDisplay.clear();
-    else this.wordEl.empty();
+    this.engine.setText(plainText, wordIndexFromCursor);
+    this.wordDisplay.setDirectionFrom(plainText);
+    this.wordDisplay.clear();
 
     // Update stats and display ready message
     this.updateStatsDisplay(wordIndexFromCursor, source);
@@ -2288,17 +2145,6 @@ private _saveSettingsTimer: number | null = null;
       this.autoLoadManager.syncStateToEditor();
     }
 
-    // Always reset session state before loading new text/index (playing OR paused)
-    this.engine.stop();
-    updatePlayPauseButtons(this.dom, false);
-
-    // After stopping/loading (paused state), allow context panels to be scrollable
-    // (scrolling is disabled again automatically when playback starts).
-    this.setContextScrollEnabled(true);
-
-    // Reset the outline's context for new text
-    this.outlineManager.reset();
-
     // Parse markdown and calculate start position
     const { plainText, wordIndex: wordIndexFromCursor } = this.parseAndCalculateStartPosition(
       text,
@@ -2312,17 +2158,16 @@ private _saveSettingsTimer: number | null = null;
   // SECTION 9: SETTINGS & LIFECYCLE
   // ============================================================================
 
+  public requestSkipInitialAutoLoadOnce(): void {
+    this.skipInitialAutoLoad = true;
+  }
+
   /**
    * Updates settings from plugin settings tab
    * Called when user changes settings in main settings panel
    *
    * @param settings - New settings
    */
-
-  public requestSkipInitialAutoLoadOnce(): void {
-    this.skipInitialAutoLoad = true;
-  }
-
   public updateSettings(settings: FoveaFocusSettings): void {
     this.settings = settings;
     this.engine.updateSettings(settings);
@@ -2338,7 +2183,6 @@ private _saveSettingsTimer: number | null = null;
       this.wordEl.style.setProperty("font-size", `${this.getActiveFontSize()}px`, "important");
       this.wordDisplay?.setBaseFontSize(this.getActiveFontSize());
       this.wordDisplay?.setChunkSize(this.engine.getChunkSize());
-      this.applyFoveaFocusFont(settings.fontFamily);
     }
     if (this.progressBarEl) {
       this.progressBarEl.style.display = settings.showProgress ? "" : "none";

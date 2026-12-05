@@ -68,7 +68,9 @@ function settle(range: Range, forward: boolean): Settled | null {
   const container = forward ? range.startContainer : range.endContainer;
   const offset = forward ? range.startOffset : range.endOffset;
   const root = range.commonAncestorContainer;
-  const walker = (container.ownerDocument ?? document).createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  // A node without an owner document is the document itself
+  const doc = container.ownerDocument ?? (container as Document);
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const step = (): Text | null => (forward ? walker.nextNode() : walker.previousNode()) as Text | null;
 
   // The text node to look in first, and from where in it: the one the end is in, or else
@@ -96,7 +98,7 @@ function settle(range: Range, forward: boolean): Settled | null {
     node = step();
   }
 
-  const view = (container.ownerDocument ?? document).defaultView ?? window;
+  const view = doc.defaultView ?? window;
   for (; node; node = step(), from = null) {
     // Nothing beyond the other end of the selection belongs to it.
     if (forward ? range.comparePoint(node, 0) > 0 : range.comparePoint(node, node.length) < 0) return null;

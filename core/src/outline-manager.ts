@@ -1,10 +1,9 @@
 /**
- * OutlineManager - Manages the outline at the top of the reader and its heading menus
+ * OutlineManager - Manages the outline at the top of the reader and its menu of headings
  *
  * Responsibilities:
  * - Display the path of headings the word stands under (H1 > H2 > H3)
- * - Show outline button (≡) for full document structure
- * - Show dropdown (▼) for sibling navigation
+ * - Open the menu of all headings from the document icon or the chevron
  * - Navigate to headings with play/pause handling
  */
 
@@ -116,7 +115,7 @@ export class OutlineManager {
     this.activeOutlineMenu = null;
 
     // safety: remove any stray menus
-    document.querySelectorAll('.foveafocus-outline-menu').forEach(menu => menu.remove());
+    this.outlineEl.ownerDocument.querySelectorAll('.foveafocus-outline-menu').forEach(menu => menu.remove());
   }
 
   /**
@@ -197,8 +196,6 @@ export class OutlineManager {
         didSelect = true;
         this.navigateToHeading(wordIndex);
       },
-      showLevel: true,
-      indentByDepth: true,
       timeoutManager: this.timeoutManager,
       onClose: (reason) => {
         this.activeOutlineMenu = null;
@@ -231,7 +228,7 @@ export class OutlineManager {
 
   /**
    * Navigates to a specific heading by word index
-   * Pauses playback, jumps to the heading position, and resumes if it was playing
+   * Jumps to the heading position; the reading goes on as it was, playing or paused
    *
    * @param wordIndex - Word index to navigate to
    */

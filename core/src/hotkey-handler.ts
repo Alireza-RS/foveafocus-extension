@@ -2,10 +2,11 @@
  * HotkeyHandler - Manages keyboard shortcuts for playback control
  *
  * Responsibilities:
- * - Handle Shift+Space for play/pause
- * - Handle configurable hotkeys (rewind, forward, WPM control, quit)
+ * - Handle the keys of the settings (play or pause, rewind, forward, WPM control, quit)
  * - Prevent default browser behavior when appropriate
  * - Call appropriate callbacks for each action
+ *
+ * The view hands it no key that is typed into a field.
  */
 
 import { FoveaFocusSettings } from './types';
@@ -29,15 +30,6 @@ export class HotkeyHandler {
   }
 
   /**
-   * Updates settings (when user changes hotkey preferences)
-   *
-   * @param settings - New settings to apply
-   */
-  updateSettings(settings: FoveaFocusSettings): void {
-    this.settings = settings;
-  }
-
-  /**
    * Handles keyboard events
    * Called from keydown event listener in the view
    *
@@ -48,14 +40,8 @@ export class HotkeyHandler {
 
     // Play/Pause (Space by default)
     if (keyCode === this.settings.hotkeyPlay) {
-      if (this.isInputFocused()) return;
       e.preventDefault();
       this.callbacks.onTogglePlay();
-      return;
-    }
-
-    // Other hotkeys (only when reading view is active, no input focused)
-    if (this.isInputFocused()) {
       return;
     }
 
@@ -93,19 +79,5 @@ export class HotkeyHandler {
       this.callbacks.onQuit();
       return;
     }
-  }
-
-  /**
-   * Checks if an input element is currently focused
-   * Prevents hotkeys from interfering with typing
-   *
-   * @returns True if input/textarea is focused
-   */
-  private isInputFocused(): boolean {
-    const activeElement = document.activeElement;
-    if (!activeElement) return false;
-
-    const tagName = activeElement.tagName.toLowerCase();
-    return tagName === 'input' || tagName === 'textarea';
   }
 }

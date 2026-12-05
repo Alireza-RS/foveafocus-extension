@@ -192,7 +192,6 @@ class FontFamilySuggest {
     this.suggestEl = this.doc.body.createDiv({
       cls: "foveafocus-font-suggest",
     });
-    this.suggestEl.style.display = "none";
 
     // Mobile + desktop: open full list on focus/tap
     this.inputEl.addEventListener("focus", () => this.open("all"));
@@ -236,7 +235,7 @@ class FontFamilySuggest {
     if (!this.isOpen) {
       this.isOpen = true;
       if (this.suggestEl.parentElement !== this.doc.body) this.doc.body.appendChild(this.suggestEl);
-      this.suggestEl.style.display = "block";
+      this.suggestEl.addClass("is-open");
       this.doc.addEventListener("pointerdown", this.onDocPointerDown);
       this.win.addEventListener("resize", this.onWinResize);
     }
@@ -248,7 +247,7 @@ class FontFamilySuggest {
   private close(): void {
     if (!this.isOpen) return;
     this.isOpen = false;
-    this.suggestEl.style.display = "none";
+    this.suggestEl.removeClass("is-open");
     this.suggestEl.empty();
     this.doc.removeEventListener("pointerdown", this.onDocPointerDown);
     this.win.removeEventListener("resize", this.onWinResize);
@@ -271,13 +270,8 @@ class FontFamilySuggest {
     this.suggestEl.style.width = `${Math.round(r.width)}px`;
     this.suggestEl.style.maxHeight = `${Math.max(120, height)}px`;
 
-    if (openUp) {
-      this.suggestEl.style.top = `${Math.round(r.top - margin)}px`;
-      this.suggestEl.style.transform = "translateY(-100%)";
-    } else {
-      this.suggestEl.style.top = `${Math.round(r.bottom + margin)}px`;
-      this.suggestEl.style.transform = "translateY(0)";
-    }
+    this.suggestEl.style.top = `${Math.round(openUp ? r.top - margin : r.bottom + margin)}px`;
+    this.suggestEl.toggleClass("foveafocus-font-suggest-up", openUp);
   }
 
   private currentSelectionKey(): string {

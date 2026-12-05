@@ -55,7 +55,7 @@ export class PdfViewIntegration {
     this.plugin.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => this.noteLeaf(leaf)));
     this.noteLeaf(this.app.workspace.getActiveViewOfType(FileView)?.leaf ?? null);
 
-    this.watchSelection(document);
+    this.watchSelection(window.document);
     this.plugin.registerEvent(this.app.workspace.on('window-open', (_, win) => this.watchSelection(win.document)));
   }
 

@@ -900,7 +900,6 @@ function makeBlock(lines: Line[], region: Region, regionIndex: number, bodyFonts
   };
 }
 
-/** A section number of several parts and the word after it: "3.2.1. Calibration". */
 /**
  * Does the text close a sentence? After the stop may come closing quotes and brackets, and
  * the marks of a citation or a note ("...in mice.\u00B3,\u2074", "...in mice.12,13"). Figures straight after
@@ -917,6 +916,7 @@ export function sentenceEnds(text: string, also = ''): boolean {
   return !/^\d/.test(m[2]) || /[A-Za-z\u00C0-\u024F)\]%]$/.test(before);
 }
 
+/** A section number of several parts and the word after it: "3.2.1. Calibration". */
 export const SUBSECTION = /^\d{1,2}(?:\.\d{1,2}){1,3}\.?\s+[A-Z]/;
 
 export const BULLET = /^(?:[\u2022\u25CF\u25E6\u25AA\u2023\u2043\u2013\u2014*-]|\(?\d{1,2}[.)]|\(?[a-z][.)]|\(?[ivx]{1,4}[.)])\s+\S/;

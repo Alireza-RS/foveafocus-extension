@@ -74,7 +74,7 @@ export interface Line {
   /** Dominant font size, weighted by characters. */
   size: number;
   /**
-   * The size of the line's second style when that style sets at least a quarter of the
+   * The size of the line's second style when that style sets at least 15% of the
    * line; 0 for a line in one size. A body line that quotes a long term in smaller type
    * can have that type as its dominant size and the body size here.
    */

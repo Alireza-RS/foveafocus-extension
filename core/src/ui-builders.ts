@@ -4,8 +4,7 @@
  *
  * PURPOSE:
  * Provides a collection of factory functions for building consistent,
- * reusable UI components. Eliminates 150+ lines of duplicated control-building
- * code across the view, enforcing consistent styling and behavior.
+ * reusable UI components, with consistent styling and behavior.
  *
  * DESIGN PRINCIPLES:
  * - Configuration objects over multiple parameters
@@ -19,13 +18,11 @@
  * │  └─ Return type interfaces
  * ├─ 2. BASIC UI COMPONENTS
  * │  ├─ createButton() - Icon buttons
- * │  ├─ createNumberControl() - Increment/decrement controls
+ * │  ├─ createNumberControl() - Increment/decrement controls, the number typed or shown
  * │  └─ createToggleControl() - Switches
  * └─ 3. PLAYBACK CONTROLS
  *    ├─ createPlayPauseButtons() - Dual button for play/pause
  *    └─ updatePlayPauseButtons() - Update button visibility
- *
- * @version 2.0.0
  */
 
 // ============================================================================
@@ -183,7 +180,7 @@ export function createNumberControl(
   const container = parent.createDiv({ cls: CSS_CLASSES.controlGroup });
 
   // Label
-  container.createEl('span', {
+  container.createSpan({
     text: config.label,
     cls: CSS_CLASSES.controlLabel
   });
@@ -199,7 +196,7 @@ export function createNumberControl(
   // Value display: a field where the number can be typed over, plain text otherwise
   const valueEl = config.onTyped
     ? createTypedValue(container, config, config.onTyped)
-    : container.createEl('span', {
+    : container.createSpan({
         text: String(config.value),
         cls: config.registryKey || 'value-display'
       });
@@ -268,7 +265,7 @@ export function createToggleControl(
   config: ToggleControlConfig
 ): ToggleComponent {
   const container = parent.createDiv({ cls: CSS_CLASSES.settingGroup });
-  container.createEl('span', { text: config.label, cls: CSS_CLASSES.controlLabel });
+  container.createSpan({ text: config.label, cls: CSS_CLASSES.controlLabel });
   return new ToggleComponent(container).setValue(config.checked).onChange(config.onChange);
 }
 

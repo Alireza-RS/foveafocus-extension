@@ -109,7 +109,7 @@ export const DEFAULT_SETTINGS: FoveaFocusSettings = {
   showContext: false,
   showOutline: true,
   enableMicropause: true,
-  micropausePunctuation: 2.5, // Sentence-ending punctuation (.,!?) - Stutter-inspired
+  micropausePunctuation: 2.5, // Sentence-ending punctuation (.!?) - Stutter-inspired
   micropauseOtherPunctuation: 1.5, // Other punctuation (;:,) - lighter pause
   micropauseLongWords: 1.4, // Words of 9 to 12 letters, and as much again for every four letters more
   micropauseParagraph: 2.5, // Paragraph breaks - better section separation

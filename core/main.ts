@@ -34,7 +34,6 @@ export default class FoveaFocusPlugin extends Plugin {
   private pdf!: PdfViewIntegration;
 
   settings!: FoveaFocusSettings;
-  /** The setup that has been saved as the user's own default, to go back to; null until one is saved */
   /**
    * The default the user has saved: for the settings both devices share, and for those each
    * device keeps for itself once that device has saved them (`savedDefaultOn`).

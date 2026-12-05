@@ -245,25 +245,25 @@ export function validateSettings(partial: Partial<FoveaFocusSettings> | null | u
       LIMITS.chunkSize.max
     ),
     contextLines: validateNumber(
-      (partial as any).contextLines,
+      partial.contextLines,
       DEFAULT_SETTINGS.contextLines,
       LIMITS.contextLines.min,
       LIMITS.contextLines.max
     ),
     mobileContextLines: validateNumber(
-      (partial as any).mobileContextLines,
+      partial.mobileContextLines,
       DEFAULT_SETTINGS.mobileContextLines,
       LIMITS.contextLines.min,
       LIMITS.contextLines.max
     ),
     contextFontSize: validateNumber(
-      (partial as any).contextFontSize,
+      partial.contextFontSize,
       DEFAULT_SETTINGS.contextFontSize,
       LIMITS.contextFontSize.min,
       LIMITS.contextFontSize.max
     ),
     mobileContextFontSize: validateNumber(
-      (partial as any).mobileContextFontSize,
+      partial.mobileContextFontSize,
       DEFAULT_SETTINGS.mobileContextFontSize,
       LIMITS.contextFontSize.min,
       LIMITS.contextFontSize.max

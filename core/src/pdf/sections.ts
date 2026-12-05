@@ -19,12 +19,12 @@ const ABSTRACT_PART = new Set([
   'purpose of review', 'study objective',
 ]);
 
+/** Capitals, capitals with small capitals, or mixed case. */
+const caseOf = (b: Block): string => (!features(b).allCaps ? 'c' : b.lines[0].altSize && b.lines[0].altSize < b.lines[0].size ? 'S' : 'C');
 /**
  * Headings that look alike are the same rank. The font id is deliberately not part of this:
  * one typeface is often embedded under several ids, and that must not split a rank in two.
  */
-/** Capitals, capitals with small capitals, or mixed case. */
-const caseOf = (b: Block): string => (!features(b).allCaps ? 'c' : b.lines[0].altSize && b.lines[0].altSize < b.lines[0].size ? 'S' : 'C');
 const styleKey = (b: Block): string => `${Math.round(b.size * 2) / 2}|${b.plain ? 'p' : 'o'}|${caseOf(b)}`;
 
 /**

@@ -1,11 +1,15 @@
 /**
- * Step 4: decide what each block is (title, heading, paragraph, caption, list,
- * table, equation, loose fragment) and remove page furniture: running headers
- * and footers, page numbers and footnotes.
+ * Step 4: decide what each block is (heading, paragraph, caption, list, table,
+ * equation, loose fragment) and remove what is not text to read: running headers
+ * and footers, page numbers, side notes, the words inside figures and tables and,
+ * where asked, footnotes. The title is found in step 5.
  *
  * Every test here is about shape: how many lines, how full they are, which
- * font and size, where on the page. The only words consulted are the caption
- * labels ("Figure 3", "Table 2"), which open a caption in every publisher's style.
+ * font and size, where on the page. The only words consulted are labels and
+ * cues that every publisher's style shares: the label that opens a caption
+ * ("Figure 3", "Table 2") or a note to a table ("Notes:"), the cues that a
+ * figure or its legend is on another page, and the web address or DOI that no
+ * heading holds.
  */
 
 import type { Block, Line } from './types';

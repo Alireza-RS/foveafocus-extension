@@ -172,7 +172,7 @@ export class SettingsExample {
   }
 
   private draw(chunk: WordChunk): void {
-    this.display.displayWord(chunk.text.replace(MARKER, ''), chunk.title?.level ?? 0, false, chunk.title?.calloutType, MARKER.test(chunk.text));
+    this.display.displayWord(chunk.text.replace(MARKER, ''), chunk.title?.level ?? 0, chunk.title?.calloutType, MARKER.test(chunk.text));
     for (const [index, cell] of this.cells) cell.toggleClass('is-now', index === chunk.index);
     if (chunk.isEnd && this.engine.getIsPlaying()) this.ending = this.timers.setTimeout(() => this.stop(), this.held[chunk.index] ?? 0);
   }

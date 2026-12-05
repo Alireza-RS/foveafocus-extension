@@ -84,23 +84,13 @@ export class RSVPEngine {
     this.micropauseService = new MicropauseService(settings, this.getEnableMicropauseSetting());
   }
 
-  setText(text: string, startPosition?: number, startWordIndex?: number): void {
+  setText(text: string, startWordIndex?: number): void {
     this.words = tokenizeForEngine(text);
     this.extractHeadings();
 
     this.rebuildVirtualTimeline();
 
-    // The word index wins when it is given
-    if (startWordIndex !== undefined) {
-      this.currentIndex = Math.max(0, Math.min(startWordIndex, this.words.length - 1));
-    } else if (startPosition !== undefined && startPosition > 0) {
-      // Fallback: work it out from the position (deprecated)
-      const textUpToCursor = text.substring(0, startPosition);
-      const wordsBeforeCursor = textUpToCursor.trim().split(/\s+/).length;
-      this.currentIndex = Math.min(wordsBeforeCursor, this.words.length - 1);
-    } else {
-      this.currentIndex = 0;
-    }
+    this.currentIndex = startWordIndex === undefined ? 0 : Math.max(0, Math.min(startWordIndex, this.words.length - 1));
     this.resetHistory();
     this.seedHistoryAtCurrentIndex(); // anchor playbackMs to this index's virtual time
   }
@@ -159,10 +149,6 @@ export class RSVPEngine {
     this.resetHistory();
   }
 
-  reset(): void {
-    this.stop();
-  }
-
   private resetHistory(): void {
     this.history = [];
     this.historyCursor = -1;
@@ -184,7 +170,7 @@ export class RSVPEngine {
 
   private rebuildVirtualTimeline(): void {
     const n = this.words.length;
-    this.virtualTimeAtIndexMs = new Array(n).fill(0);
+    this.virtualTimeAtIndexMs = new Array<number>(n).fill(0);
     this.virtualTotalMs = 0;
     if (n === 0) return;
 
@@ -283,40 +269,6 @@ export class RSVPEngine {
     this.playbackMs = this.history[cursor].tMs;
   }
 
-  private isSentenceBoundaryToken(word: string): boolean {
-    if (!word) return false;
-    if (word === '\n') return true;
-    if (/^\[H\d\]/.test(word) || /^\[CALLOUT:/.test(word)) return true;
-    return /[.!?]["')\]]?$/.test(word);
-  }
-
-  private alignToSentenceStart(index: number): number {
-    let i = Math.max(0, Math.min(index, this.words.length - 1));
-    while (i > 0 && !this.isSentenceBoundaryToken(this.words[i - 1])) i -= 1;
-    while (i < this.words.length && this.words[i] === '\n') i += 1;
-    return i;
-  }
-
-  rewind(steps: number = 20): void {
-    this.moveByWords(-steps);
-    if (this.isPlaying) {
-      this.pause();
-      this.play();
-    } else {
-      this.displayCurrentWord();
-    }
-  }
-
-  forward(steps: number = 20): void {
-    this.moveByWords(steps);
-    if (this.isPlaying) {
-      this.pause();
-      this.play();
-    } else {
-      this.displayCurrentWord();
-    }
-  }
-
   private moveByWords(wordDelta: number): void {
     if (this.words.length === 0 || wordDelta === 0) return;
 
@@ -352,7 +304,7 @@ export class RSVPEngine {
     this.currentIndex = Math.max(0, Math.min(i, this.words.length - 1));
   }
 
-  rewindSeconds(seconds: number = 10, snapToSentence: boolean = false): void {
+  rewindSeconds(seconds: number = 10): void {
     const wasPlaying = this.isPlaying;
     if (wasPlaying) this.pause();
 
@@ -371,7 +323,6 @@ export class RSVPEngine {
     // If history can’t reach the target (common right after heading jumps), use the virtual timeline.
     if (!canUseHistory) {
       this.currentIndex = this.findVirtualIndexAtOrBeforeMs(targetMs);
-      if (snapToSentence) this.currentIndex = this.alignToSentenceStart(this.currentIndex);
 
       this.resetHistory();
       this.seedHistoryAtCurrentIndex();
@@ -385,7 +336,6 @@ export class RSVPEngine {
     if (cursor === -1) {
       // Defensive fallback (shouldn’t happen if canUseHistory is true)
       this.currentIndex = this.findVirtualIndexAtOrBeforeMs(targetMs);
-      if (snapToSentence) this.currentIndex = this.alignToSentenceStart(this.currentIndex);
 
       this.resetHistory();
       this.seedHistoryAtCurrentIndex();
@@ -396,23 +346,6 @@ export class RSVPEngine {
     }
 
     this.seekToHistoryCursor(cursor);
-
-    if (snapToSentence) {
-      const aligned = this.alignToSentenceStart(this.currentIndex);
-
-      // If sentence alignment goes earlier than our recorded window, fall back cleanly.
-      if (this.history.length > 0 && aligned < this.history[0].index) {
-        this.currentIndex = aligned;
-        this.resetHistory();
-        this.seedHistoryAtCurrentIndex();
-      } else {
-        while (this.historyCursor > 0 && this.history[this.historyCursor].index > aligned) {
-          this.historyCursor -= 1;
-        }
-        this.currentIndex = aligned;
-        this.playbackMs = this.history[this.historyCursor]?.tMs ?? (this.virtualTimeAtIndexMs[this.currentIndex] ?? 0);
-      }
-    }
 
     if (wasPlaying) this.play();
     else this.displayCurrentWord();
@@ -631,7 +564,8 @@ export class RSVPEngine {
 
     while (i < this.words.length && chunkWords.length < chunkSize) {
       const w = this.words[i];
-      if (w !== '\n') chunkWords.push(w);
+      // A word shown beside the first does not show the marker of a title that it opens
+      if (w !== '\n') chunkWords.push(chunkWords.length === 0 ? w : w.replace(/^\[(?:H\d|CALLOUT:[\w-]+)\]/, ''));
       i++;
     }
 

@@ -41,7 +41,7 @@ const FONT_WAIT_MS = 3000;
  */
 const LEFT_OUT = /[\s\u00AD]/;
 /** The operations of a page that say where its text stands, by the numbers PDF.js gives them. */
-const OP = { save: 10, restore: 11, transform: 12, beginText: 31, charSpacing: 33, wordSpacing: 34, hScale: 35, leading: 36, font: 37, rise: 39, move: 40, leadingMove: 41, textMatrix: 42, nextLine: 43, show: 44, formBegin: 74, formEnd: 75, groupBegin: 76, groupEnd: 77, annotations: 78 };
+const OP = { save: 10, restore: 11, transform: 12, beginText: 31, charSpacing: 33, wordSpacing: 34, hScale: 35, leading: 36, font: 37, rise: 39, move: 40, leadingMove: 41, textMatrix: 42, nextLine: 43, show: 44, formBegin: 74, formEnd: 75, groupBegin: 76, groupEnd: 77, annotations: 80 };
 const IDENTITY = [1, 0, 0, 1, 0, 0];
 /** A name as the maker of the Mathematical Pi fonts gives it: a number, where the lists of glyph names have a word. */
 const MAKERS_NUMBER = /^H[VS]?\d{4,5}$/;
@@ -126,9 +126,9 @@ interface GlyphDrawn {
 /** A font that a page has handed over. It comes a moment after what draws the page, and is waited for that long. */
 function fontOf(handed: NonNullable<PdfPageLike['commonObjs']>, id: string): Promise<unknown> {
   return new Promise((resolve) => {
-    const late = setTimeout(() => resolve(undefined), FONT_WAIT_MS);
+    const late = window.setTimeout(() => resolve(undefined), FONT_WAIT_MS);
     handed.get(id, (data) => {
-      clearTimeout(late);
+      window.clearTimeout(late);
       resolve(data);
     });
   });

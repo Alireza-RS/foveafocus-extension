@@ -1,7 +1,6 @@
 /**
- * MenuBuilder - Creates and manages dropdown menus
+ * MenuBuilder - Creates the dropdown menu of the outline
  *
- * Factorizes common menu functionality:
  * - Menu creation with proper positioning
  * - Item rendering with indentation
  * - Click handlers and navigation
@@ -28,8 +27,6 @@ export interface MenuOptions {
   title?: string;
   items: MenuItem[];
   onItemClick: (wordIndex: number) => void;
-  showLevel?: boolean;
-  indentByDepth?: boolean;
   timeoutManager: TimeoutManager;
   onClose?: (reason: 'select' | 'dismiss') => void;
 }
@@ -54,15 +51,13 @@ export class MenuBuilder {
       title,
       items,
       onItemClick,
-      showLevel = false,
-      indentByDepth = false,
       timeoutManager
     } = options;
 
-    // Create menu in document body for proper positioning
-    const menu = document.body.createDiv({ cls: cssClass });
-
-    menu.style.visibility = 'hidden';
+    // Create menu in the body of the reader's document for proper positioning; it is hidden
+    // until it has been placed
+    const doc = anchorEl.ownerDocument;
+    const menu = doc.body.createDiv({ cls: [cssClass, 'foveafocus-menu-placing'] });
 
     try {
       menu.style.fontFamily = getComputedStyle(anchorEl).fontFamily;
@@ -77,7 +72,7 @@ export class MenuBuilder {
       closed = true;
 
       menu.remove();
-      document.removeEventListener('pointerdown', closeMenuOnPointerDown, true);
+      doc.removeEventListener('pointerdown', closeMenuOnPointerDown, true);
       options.onClose?.(reason);
     };
 
@@ -91,7 +86,7 @@ export class MenuBuilder {
 
     // Add menu items
     const looks = new Map<string, CalloutLook>();
-    items.forEach((item, index) => {
+    items.forEach((item) => {
       const menuItem = menu.createDiv({
         cls: item.isCurrent
           ? 'foveafocus-menu-item foveafocus-menu-item-current'
@@ -99,27 +94,21 @@ export class MenuBuilder {
       });
 
       // One step in for every item this one is nested under, whatever the levels are
-      if (indentByDepth && item.depth) {
+      if (item.depth) {
         const indent = item.depth * 16;
         menuItem.style.paddingLeft = item.isCurrent ? `${8 + indent - 3}px` : `${8 + indent}px`;
       }
 
       // Add level indicator if needed; a callout shows the icon of its type there
-      if (showLevel && item.calloutType) {
+      if (item.calloutType) {
         const type = item.calloutType.toLowerCase();
         const look = looks.get(type) ?? calloutLook(type, menu);
         looks.set(type, look);
         menuItem.classList.add('foveafocus-menu-item-callout');
         drawCalloutIcon(menuItem.createSpan({ cls: 'foveafocus-outline-level foveafocus-outline-callout' }), look);
-      } else if (showLevel && item.level) {
+      } else if (item.level) {
         menuItem.createSpan({
           text: `H${item.level}`,
-          cls: 'foveafocus-outline-level'
-        });
-      } else if (!showLevel) {
-        // Add number for heading menu
-        menuItem.createSpan({
-          text: `${index + 1}.`,
           cls: 'foveafocus-outline-level'
         });
       }
@@ -142,23 +131,12 @@ export class MenuBuilder {
       const anchorRect = anchorEl.getBoundingClientRect();
 
       const isMobile = window.matchMedia('(max-width: 768px)').matches;
-      const isOutlineMenu = cssClass.includes('foveafocus-outline-menu');
-      const isHeadingMenu = cssClass.includes('heading-menu');
 
       // Below the anchor, at its left edge
       let top = anchorRect.bottom + 5;
       let left = anchorRect.left;
 
-      if (isHeadingMenu) {
-        // A heading menu, 300 px wide, is centred under the anchor
-        const menuWidth = 300;
-        const centerLeft = anchorRect.left + (anchorRect.width - menuWidth) / 2;
-        const viewportWidth = window.innerWidth;
-        const finalLeft = Math.max(10, Math.min(centerLeft, viewportWidth - menuWidth - 10));
-        left = finalLeft;
-      }
-
-      if (isMobile && isOutlineMenu) {
+      if (isMobile) {
         const menuRect = menu.getBoundingClientRect();
         const viewportW = window.innerWidth;
         const viewportH = window.innerHeight;
@@ -185,10 +163,10 @@ export class MenuBuilder {
 
       menu.style.left = `${left}px`;
       menu.style.top = `${top}px`;
-      menu.style.visibility = '';
+      menu.removeClass('foveafocus-menu-placing');
     };
 
-    requestAnimationFrame(positionMenu);
+    window.requestAnimationFrame(positionMenu);
 
 
     // Close menu when clicking/tapping outside.
@@ -203,14 +181,14 @@ export class MenuBuilder {
       // and doesn't trigger the outline's button click after dismiss.
       e.preventDefault();
       e.stopPropagation();
-      (e as any).stopImmediatePropagation?.();
+      e.stopImmediatePropagation();
 
       cleanup('dismiss');
     };
 
     // Delay adding the listener to avoid immediate dismiss from the opening click
     timeoutManager.setTimeout(() => {
-      document.addEventListener('pointerdown', closeMenuOnPointerDown, true);
+      doc.addEventListener('pointerdown', closeMenuOnPointerDown, true);
     }, 10);
 
     return {
